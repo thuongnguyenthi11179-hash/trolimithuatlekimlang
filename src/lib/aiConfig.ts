@@ -66,15 +66,18 @@ export function getEnvFallbackApiKey(): string {
   }
 }
 
-export function getStoredApiKey(): string {
-  if (typeof window !== 'undefined') {
-    try {
-      const localKey = (window.localStorage.getItem(STORAGE_KEY_API_KEY) || '').trim();
-      if (localKey) return localKey;
-    } catch {
-      // Ignore storage errors
-    }
+export function getLocalOnlyApiKey(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (window.localStorage.getItem(STORAGE_KEY_API_KEY) || '').trim();
+  } catch {
+    return '';
   }
+}
+
+export function getStoredApiKey(): string {
+  const localKey = getLocalOnlyApiKey();
+  if (localKey) return localKey;
   return getEnvFallbackApiKey();
 }
 

@@ -13,6 +13,8 @@ import { Zone5Gallery } from './components/Zone5Gallery';
 import { Zone6Safety } from './components/Zone6Safety';
 import {
   clearStoredApiKey,
+  getEnvFallbackApiKey,
+  getLocalOnlyApiKey,
   getStoredApiKey,
   getStoredModel,
   saveStoredApiKey,
@@ -35,7 +37,9 @@ function AppContent() {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
 
-  // User-provided Gemini API Key & Model stored in localStorage
+  // User-provided Gemini API Key (localStorage priority) with optional Vercel env fallback
+  const hasDefaultEnvKey = Boolean(getEnvFallbackApiKey());
+  const [localApiKey, setLocalApiKey] = useState<string>(() => getLocalOnlyApiKey());
   const [apiKey, setApiKey] = useState<string>(() => getStoredApiKey());
   const [selectedModel, setSelectedModel] = useState<GeminiModelId>(() => getStoredModel());
   const [apiModalOpen, setApiModalOpen] = useState<boolean>(() => !getStoredApiKey());
@@ -107,16 +111,25 @@ function AppContent() {
   }, []);
 
   const handleSaveAiSettings = useCallback((nextKey: string, nextModel: GeminiModelId) => {
-    saveStoredApiKey(nextKey);
+    const trimmed = nextKey.trim();
+    if (trimmed) {
+      saveStoredApiKey(trimmed);
+      setLocalApiKey(trimmed);
+      setApiKey(trimmed);
+    } else if (hasDefaultEnvKey) {
+      clearStoredApiKey();
+      setLocalApiKey('');
+      setApiKey(getEnvFallbackApiKey());
+    }
     saveStoredModel(nextModel);
-    setApiKey(nextKey.trim());
     setSelectedModel(nextModel);
     setApiModalOpen(false);
-  }, []);
+  }, [hasDefaultEnvKey]);
 
   const handleClearApiKey = useCallback(() => {
     clearStoredApiKey();
-    setApiKey('');
+    setLocalApiKey('');
+    setApiKey(getEnvFallbackApiKey());
   }, []);
 
   const openApiSettings = useCallback(() => {
@@ -216,7 +229,8 @@ function AppContent() {
       <ApiKeyModal
         isOpen={apiModalOpen}
         isMandatory={!apiKey}
-        currentApiKey={apiKey}
+        hasDefaultEnvKey={hasDefaultEnvKey}
+        currentApiKey={localApiKey}
         currentModel={selectedModel}
         onSave={handleSaveAiSettings}
         onClearKey={handleClearApiKey}

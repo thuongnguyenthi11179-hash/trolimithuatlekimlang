@@ -21,6 +21,7 @@ import {
 interface ApiKeyModalProps {
   isOpen: boolean;
   isMandatory: boolean;
+  hasDefaultEnvKey?: boolean;
   currentApiKey: string;
   currentModel: GeminiModelId;
   onSave: (apiKey: string, model: GeminiModelId) => void;
@@ -31,6 +32,7 @@ interface ApiKeyModalProps {
 export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   isOpen,
   isMandatory,
+  hasDefaultEnvKey = false,
   currentApiKey,
   currentModel,
   onSave,
@@ -56,11 +58,11 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = apiKeyInput.trim();
-    if (!trimmed) {
+    if (!trimmed && !hasDefaultEnvKey) {
       setValidationError('Vui lòng nhập Gemini API Key để tiếp tục sử dụng ứng dụng.');
       return;
     }
-    if (trimmed.length < 15) {
+    if (trimmed && trimmed.length < 15) {
       setValidationError('API Key có vẻ quá ngắn. Vui lòng kiểm tra lại khóa lấy từ Google AI Studio.');
       return;
     }
@@ -124,6 +126,20 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 </p>
                 <p className="text-xs sm:text-sm text-rose-700 mt-0.5">
                   Ứng dụng cần khóa Gemini API của bạn để gọi cô giáo AI gợi ý ý tưởng, hướng dẫn thực hành và nhận xét bài vẽ.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {hasDefaultEnvKey && !currentApiKey && (
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-emerald-900">
+                  Ứng dụng đã tích hợp sẵn API Key mặc định — sử dụng được ngay!
+                </p>
+                <p className="text-xs sm:text-sm text-emerald-800 mt-0.5">
+                  Người dùng không cần nhập API Key. Bạn chỉ cần nhập khóa cá nhân bên dưới nếu muốn đổi sang API Key riêng khi hết lượt dùng.
                 </p>
               </div>
             </div>
@@ -204,7 +220,11 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 className="text-sm font-bold text-slate-900 flex items-center gap-2"
               >
                 <KeyRound className="w-4 h-4 text-rose-600" />
-                <span>2. Nhập Gemini API Key của bạn *</span>
+                <span>
+                  {hasDefaultEnvKey
+                    ? '2. Nhập Gemini API Key cá nhân (không bắt buộc)'
+                    : '2. Nhập Gemini API Key của bạn *'}
+                </span>
               </label>
 
               <a
