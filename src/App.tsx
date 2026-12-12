@@ -150,9 +150,6 @@ function AppContent() {
       <HeaderHero
         user={user}
         isTeacher={isTeacher}
-        hasApiKey={Boolean(apiKey)}
-        selectedModel={selectedModel}
-        onOpenApiSettings={openApiSettings}
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
         onNavigateSection={navigateToSection}
