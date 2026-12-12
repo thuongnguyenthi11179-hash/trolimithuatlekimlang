@@ -1,0 +1,267 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'luuthilehoa2711@gmail.com';
+    }
+
+    function isTeacher() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
+      );
+    }
+
+    function isValidGrade(grade) {
+      return grade in ['Lớp 1', 'Lớp 2', 'Lớp 3', 'Lớp 4', 'Lớp 5'];
+    }
+
+    function isValidCriterionScore(val) {
+      return (val is int || val is float) && val >= 0 && val <= 2;
+    }
+
+    function isValidTotalScore(val) {
+      return (val is int || val is float) && val >= 0 && val <= 10;
+    }
+
+    function isValidSelfRating(val) {
+      return val in ['very_good', 'tried_hard', 'need_practice'];
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+        'ownerId', 'studentName', 'className', 'gradeLevel', 'artworkTitle', 'topic',
+        'studentNote', 'hasImageConsent', 'thumbnailDataUrl', 'aiGeneralComment',
+        'aiStrengths', 'aiImprovements', 'aiSuggestionComposition', 'aiSuggestionColor',
+        'aiSuggestionDetail', 'aiEncouragement', 'scoreContentIdeas', 'scoreComposition',
+        'scoreLinesShapes', 'scoreColor', 'scoreCreativityCompletion', 'scoreTotal',
+        'teacherComment', 'teacherName', 'status', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId', 'studentName', 'className', 'gradeLevel', 'artworkTitle', 'topic',
+        'studentNote', 'hasImageConsent', 'thumbnailDataUrl', 'aiGeneralComment',
+        'aiStrengths', 'aiImprovements', 'aiSuggestionComposition', 'aiSuggestionColor',
+        'aiSuggestionDetail', 'aiEncouragement', 'scoreContentIdeas', 'scoreComposition',
+        'scoreLinesShapes', 'scoreColor', 'scoreCreativityCompletion', 'scoreTotal',
+        'teacherComment', 'teacherName', 'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80
+      && data.className is string && data.className.size() >= 1 && data.className.size() <= 30
+      && isValidGrade(data.gradeLevel)
+      && data.artworkTitle is string && data.artworkTitle.size() >= 1 && data.artworkTitle.size() <= 120
+      && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120
+      && data.studentNote is string && data.studentNote.size() <= 400
+      && data.hasImageConsent is bool
+      && data.thumbnailDataUrl is string && data.thumbnailDataUrl.size() <= 350000
+      && (data.hasImageConsent == true || data.thumbnailDataUrl.size() == 0)
+      && data.aiGeneralComment is string && data.aiGeneralComment.size() <= 1500
+      && data.aiStrengths is list && data.aiStrengths.size() <= 10
+      && (data.aiStrengths.size() == 0 || (data.aiStrengths[0] is string && data.aiStrengths[0].size() <= 300))
+      && data.aiImprovements is list && data.aiImprovements.size() <= 10
+      && (data.aiImprovements.size() == 0 || (data.aiImprovements[0] is string && data.aiImprovements[0].size() <= 300))
+      && data.aiSuggestionComposition is string && data.aiSuggestionComposition.size() <= 800
+      && data.aiSuggestionColor is string && data.aiSuggestionColor.size() <= 800
+      && data.aiSuggestionDetail is string && data.aiSuggestionDetail.size() <= 800
+      && data.aiEncouragement is string && data.aiEncouragement.size() <= 600
+      && isValidCriterionScore(data.scoreContentIdeas)
+      && isValidCriterionScore(data.scoreComposition)
+      && isValidCriterionScore(data.scoreLinesShapes)
+      && isValidCriterionScore(data.scoreColor)
+      && isValidCriterionScore(data.scoreCreativityCompletion)
+      && isValidTotalScore(data.scoreTotal)
+      && data.teacherComment is string && data.teacherComment.size() <= 1500
+      && data.teacherName is string && data.teacherName.size() <= 80
+      && data.status in ['ai_reviewed', 'teacher_confirmed']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryArtwork(data) {
+      return data.keys().hasAll([
+        'submissionId', 'artworkTitle', 'topic', 'gradeLevel', 'classLabel',
+        'displayAuthor', 'curatorIntro', 'thumbnailDataUrl', 'totalScore',
+        'publishedByUid', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'submissionId', 'artworkTitle', 'topic', 'gradeLevel', 'classLabel',
+        'displayAuthor', 'curatorIntro', 'thumbnailDataUrl', 'totalScore',
+        'publishedByUid', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.submissionId)
+      && data.artworkTitle is string && data.artworkTitle.size() >= 1 && data.artworkTitle.size() <= 120
+      && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120
+      && isValidGrade(data.gradeLevel)
+      && data.classLabel is string && data.classLabel.size() >= 1 && data.classLabel.size() <= 40
+      && data.displayAuthor is string && data.displayAuthor.size() >= 1 && data.displayAuthor.size() <= 60
+      && data.curatorIntro is string && data.curatorIntro.size() >= 1 && data.curatorIntro.size() <= 500
+      && data.thumbnailDataUrl is string && data.thumbnailDataUrl.size() >= 10 && data.thumbnailDataUrl.size() <= 350000
+      && isValidTotalScore(data.totalScore)
+      && isValidId(data.publishedByUid)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidSelfAssessment(data) {
+      return data.keys().hasAll([
+        'ownerId', 'studentName', 'className', 'gradeLevel', 'completedProduct',
+        'likesProduct', 'appropriateColors', 'ownCreativeIdea', 'improvementGoal',
+        'favoritePart', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId', 'studentName', 'className', 'gradeLevel', 'completedProduct',
+        'likesProduct', 'appropriateColors', 'ownCreativeIdea', 'improvementGoal',
+        'favoritePart', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80
+      && data.className is string && data.className.size() >= 1 && data.className.size() <= 30
+      && isValidGrade(data.gradeLevel)
+      && isValidSelfRating(data.completedProduct)
+      && isValidSelfRating(data.likesProduct)
+      && isValidSelfRating(data.appropriateColors)
+      && isValidSelfRating(data.ownCreativeIdea)
+      && data.improvementGoal is string && data.improvementGoal.size() <= 400
+      && data.favoritePart is string && data.favoritePart.size() <= 400
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherRole(data) {
+      return data.keys().hasAll(['email', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    // 1. Private Student Artwork Submissions
+    match /submissions/{submissionId} {
+      allow get: if isTeacher() || (isVerifiedUser() && existing().ownerId == request.auth.uid);
+      allow list: if isTeacher() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'ai_reviewed'
+        && incoming().teacherComment == ''
+        && incoming().teacherName == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isTeacher() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'aiGeneralComment', 'aiStrengths', 'aiImprovements',
+            'aiSuggestionComposition', 'aiSuggestionColor', 'aiSuggestionDetail',
+            'aiEncouragement', 'scoreContentIdeas', 'scoreComposition',
+            'scoreLinesShapes', 'scoreColor', 'scoreCreativityCompletion',
+            'scoreTotal', 'teacherComment', 'teacherName', 'status', 'updatedAt'
+          ]))
+          || (
+            existing().ownerId == request.auth.uid
+            && existing().status != 'teacher_confirmed'
+            && incoming().status == 'ai_reviewed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'artworkTitle', 'topic', 'studentNote', 'hasImageConsent',
+              'thumbnailDataUrl', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isTeacher() || (isVerifiedUser() && existing().ownerId == request.auth.uid && existing().status != 'teacher_confirmed');
+    }
+
+    // 2. Teacher-Curated Public Art Gallery (Zero PII)
+    match /gallery/{galleryId} {
+      allow get: if isValidId(galleryId) && isValidGrade(existing().gradeLevel);
+      allow list: if request.query.limit <= 50;
+
+      allow create: if isTeacher()
+        && isValidId(galleryId)
+        && isValidGalleryArtwork(incoming())
+        && incoming().publishedByUid == request.auth.uid
+        && exists(/databases/$(database)/documents/submissions/$(incoming().submissionId))
+        && get(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.hasImageConsent == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isTeacher()
+        && isValidId(galleryId)
+        && isValidGalleryArtwork(incoming())
+        && incoming().submissionId == existing().submissionId
+        && incoming().publishedByUid == existing().publishedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'artworkTitle', 'topic', 'gradeLevel', 'classLabel', 'displayAuthor',
+          'curatorIntro', 'totalScore', 'updatedAt'
+        ]);
+
+      allow delete: if isTeacher() && isValidId(galleryId);
+    }
+
+    // 3. Student Self-Assessments
+    match /selfAssessments/{assessmentId} {
+      allow get: if isTeacher() || (isVerifiedUser() && existing().ownerId == request.auth.uid);
+      allow list: if isTeacher() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(assessmentId)
+        && isValidSelfAssessment(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(assessmentId)
+        && isValidSelfAssessment(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().ownerId == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'completedProduct', 'likesProduct', 'appropriateColors',
+          'ownCreativeIdea', 'improvementGoal', 'favoritePart', 'updatedAt'
+        ]);
+
+      allow delete: if isTeacher() || (isVerifiedUser() && existing().ownerId == request.auth.uid);
+    }
+
+    // 4. Teacher Registry (Bootstrapped Admin Only)
+    match /teachers/{teacherUid} {
+      allow get: if isValidId(teacherUid) && (isTeacher() || (isVerifiedUser() && request.auth.uid == teacherUid));
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isBootstrappedAdmin() && isValidId(teacherUid) && isValidTeacherRole(incoming()) && incoming().createdAt == request.time;
+      allow delete: if isBootstrappedAdmin() && isValidId(teacherUid);
+    }
+  }
+}

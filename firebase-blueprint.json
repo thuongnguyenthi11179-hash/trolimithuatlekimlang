@@ -1,0 +1,347 @@
+{
+  "entities": {
+    "ArtworkSubmission": {
+      "title": "ArtworkSubmission",
+      "description": "Student artwork submission with AI Vision evaluation and optional teacher confirmation.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitting user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Student full name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "className": {
+          "type": "string",
+          "description": "Class label such as 5A, 5B.",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "gradeLevel": {
+          "type": "string",
+          "description": "Primary school grade level.",
+          "enum": ["Lớp 1", "Lớp 2", "Lớp 3", "Lớp 4", "Lớp 5"]
+        },
+        "artworkTitle": {
+          "type": "string",
+          "description": "Title of the student drawing.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "topic": {
+          "type": "string",
+          "description": "Art lesson topic.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "studentNote": {
+          "type": "string",
+          "description": "Optional note or focus request for AI.",
+          "maxLength": 400
+        },
+        "hasImageConsent": {
+          "type": "boolean",
+          "description": "Whether student/guardian consented to store compressed thumbnail."
+        },
+        "thumbnailDataUrl": {
+          "type": "string",
+          "description": "Compressed JPEG thumbnail data URL or empty string when consent not granted.",
+          "maxLength": 350000
+        },
+        "aiGeneralComment": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "aiStrengths": {
+          "type": "array",
+          "description": "Observed strengths from Gemini Vision."
+        },
+        "aiImprovements": {
+          "type": "array",
+          "description": "Gentle improvement suggestions."
+        },
+        "aiSuggestionComposition": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "aiSuggestionColor": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "aiSuggestionDetail": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "aiEncouragement": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "scoreContentIdeas": {
+          "type": "number"
+        },
+        "scoreComposition": {
+          "type": "number"
+        },
+        "scoreLinesShapes": {
+          "type": "number"
+        },
+        "scoreColor": {
+          "type": "number"
+        },
+        "scoreCreativityCompletion": {
+          "type": "number"
+        },
+        "scoreTotal": {
+          "type": "number"
+        },
+        "teacherComment": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ai_reviewed", "teacher_confirmed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "studentName",
+        "className",
+        "gradeLevel",
+        "artworkTitle",
+        "topic",
+        "studentNote",
+        "hasImageConsent",
+        "thumbnailDataUrl",
+        "aiGeneralComment",
+        "aiStrengths",
+        "aiImprovements",
+        "aiSuggestionComposition",
+        "aiSuggestionColor",
+        "aiSuggestionDetail",
+        "aiEncouragement",
+        "scoreContentIdeas",
+        "scoreComposition",
+        "scoreLinesShapes",
+        "scoreColor",
+        "scoreCreativityCompletion",
+        "scoreTotal",
+        "teacherComment",
+        "teacherName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GalleryArtwork": {
+      "title": "GalleryArtwork",
+      "description": "Teacher-approved public art showcase item without sensitive student PII.",
+      "type": "object",
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "artworkTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "gradeLevel": {
+          "type": "string",
+          "enum": ["Lớp 1", "Lớp 2", "Lớp 3", "Lớp 4", "Lớp 5"]
+        },
+        "classLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "displayAuthor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "curatorIntro": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "thumbnailDataUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 350000
+        },
+        "totalScore": {
+          "type": "number"
+        },
+        "publishedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "submissionId",
+        "artworkTitle",
+        "topic",
+        "gradeLevel",
+        "classLabel",
+        "displayAuthor",
+        "curatorIntro",
+        "thumbnailDataUrl",
+        "totalScore",
+        "publishedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SelfAssessment": {
+      "title": "SelfAssessment",
+      "description": "Student self-assessment reflection form.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "gradeLevel": {
+          "type": "string",
+          "enum": ["Lớp 1", "Lớp 2", "Lớp 3", "Lớp 4", "Lớp 5"]
+        },
+        "completedProduct": {
+          "type": "string",
+          "enum": ["very_good", "tried_hard", "need_practice"]
+        },
+        "likesProduct": {
+          "type": "string",
+          "enum": ["very_good", "tried_hard", "need_practice"]
+        },
+        "appropriateColors": {
+          "type": "string",
+          "enum": ["very_good", "tried_hard", "need_practice"]
+        },
+        "ownCreativeIdea": {
+          "type": "string",
+          "enum": ["very_good", "tried_hard", "need_practice"]
+        },
+        "improvementGoal": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "favoritePart": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "studentName",
+        "className",
+        "gradeLevel",
+        "completedProduct",
+        "likesProduct",
+        "appropriateColors",
+        "ownCreativeIdea",
+        "improvementGoal",
+        "favoritePart",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeacherRole": {
+      "title": "TeacherRole",
+      "description": "Authorizes additional art teachers in Firestore.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/ArtworkSubmission" },
+      "description": "Private student artwork evaluations accessible only to the submitting user and verified teachers."
+    },
+    "/gallery/{galleryId}": {
+      "schema": { "$ref": "#/entities/GalleryArtwork" },
+      "description": "Teacher-curated public exhibition artworks with sensitive student PII stripped."
+    },
+    "/selfAssessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/SelfAssessment" },
+      "description": "Student self-assessment reflections accessible to the owner and teachers."
+    },
+    "/teachers/{teacherUid}": {
+      "schema": { "$ref": "#/entities/TeacherRole" },
+      "description": "Registry of authorized teacher UIDs managed by the bootstrapped admin."
+    }
+  }
+}

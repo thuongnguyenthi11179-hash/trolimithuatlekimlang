@@ -1,0 +1,6 @@
+{
+  "name": "Trợ lý AI Mĩ thuật – Trường Tiểu học Lê Kim Lăng",
+  "description": "Trợ lý AI giáo dục Mĩ thuật tiểu học: gợi ý ý tưởng, hướng dẫn thực hành từng bước, phân tích bài vẽ thực tế bằng Gemini Vision, hỗ trợ giáo viên đánh giá và trưng bày nghệ thuật.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
