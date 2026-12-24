@@ -6,9 +6,13 @@ export interface PreparedArtworkImages {
 }
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+const ALLOWED_IMAGE_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
 
 export function isAllowedImageFile(file: File): boolean {
-  return ALLOWED_IMAGE_TYPES.includes(file.type.toLowerCase());
+  const mime = (file.type || '').toLowerCase();
+  if (ALLOWED_IMAGE_TYPES.includes(mime)) return true;
+  if (!mime && ALLOWED_IMAGE_EXTENSIONS.test(file.name || '')) return true;
+  return false;
 }
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {

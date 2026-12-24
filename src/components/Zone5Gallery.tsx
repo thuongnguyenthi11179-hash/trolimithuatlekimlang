@@ -22,7 +22,6 @@ import {
   ImagePlus,
   Loader2,
   LockKeyhole,
-  LogIn,
   RefreshCw,
   Trash2,
   Upload,
@@ -41,6 +40,12 @@ import {
   prepareArtworkFromDataUrl,
   type PreparedArtworkImages,
 } from '../lib/imageUtils';
+import {
+  deleteLocalGalleryItem,
+  getLocalGalleryItems,
+  saveLocalGalleryItem,
+  type LocalGalleryItem,
+} from '../lib/localGalleryStorage';
 import {
   GRADE_LEVELS,
   SUGGESTED_TOPICS,
@@ -61,6 +66,7 @@ interface Zone5GalleryProps {
 
 interface ExhibitionCardItem {
   id: string;
+  submissionId?: string;
   artworkTitle: string;
   topic: string;
   gradeLevel: GradeLevel;
@@ -70,6 +76,7 @@ interface ExhibitionCardItem {
   thumbnailDataUrl: string;
   totalScore: number;
   isDemoSample?: boolean;
+  isLocalUpload?: boolean;
 }
 
 const CLUB_SAMPLE_WORKS: ExhibitionCardItem[] = [
@@ -117,11 +124,10 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
   authReady,
   isTeacher,
   refreshSignal,
-  onSignIn,
-  onSwitchAccount,
   onOpenTeacherMode,
 }) => {
   const [galleryItems, setGalleryItems] = useState<GalleryArtworkDoc[]>([]);
+  const [localGalleryItems, setLocalGalleryItems] = useState<LocalGalleryItem[]>([]);
   const [pendingSubmissions, setPendingSubmissions] = useState<ArtworkSubmissionDoc[]>([]);
   const [myPendingSubmissions, setMyPendingSubmissions] = useState<ArtworkSubmissionDoc[]>([]);
   const [loadingPending, setLoadingPending] = useState(false);
@@ -147,6 +153,13 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
 
   const loadGallery = useCallback(async () => {
     try {
+      const localList = await getLocalGalleryItems();
+      setLocalGalleryItems(localList);
+    } catch (localErr) {
+      console.warn('Could not load local gallery items:', localErr);
+    }
+
+    try {
       const q = query(collection(db, 'gallery'), orderBy('createdAt', 'desc'), limit(30));
       const snap = await getDocs(q);
       const list = snap.docs.map((d) => ({
@@ -155,7 +168,7 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
       }));
       setGalleryItems(list);
     } catch (err) {
-      handleFirestoreError(err, OperationType.LIST, 'gallery');
+      console.warn('Could not load cloud gallery items (continuing with local gallery):', err);
     }
   }, []);
 
@@ -187,7 +200,7 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
         setPendingSubmissions(pending);
         setMyPendingSubmissions([]);
       } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, 'submissions');
+        console.warn('Could not load teacher pending submissions:', err);
       } finally {
         setLoadingPending(false);
       }
@@ -217,7 +230,7 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
         setMyPendingSubmissions(mine);
         setPendingSubmissions([]);
       } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, 'submissions');
+        console.warn('Could not load student pending submissions:', err);
       } finally {
         setLoadingPending(false);
       }
@@ -232,15 +245,34 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
     loadPendingSubmissions();
   }, [loadPendingSubmissions]);
 
-  const handleRemoveFromGallery = async (id: string) => {
-    if (!isTeacher) return;
-    try {
-      await deleteDoc(doc(db, 'gallery', id));
-      setGalleryItems((prev) => prev.filter((item) => item.id !== id));
-      if (zoomItem?.id === id) setZoomItem(null);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `gallery/${id}`);
+  const handleRemoveFromGallery = async (item: ExhibitionCardItem) => {
+    if (item.isDemoSample) return;
+    if (!item.isLocalUpload && !isTeacher) return;
+
+    const confirmed = window.confirm(
+      `Bạn có chắc muốn gỡ tác phẩm "${item.artworkTitle}" khỏi Không gian Nghệ thuật không?`
+    );
+    if (!confirmed) return;
+
+    if (item.isLocalUpload) {
+      try {
+        await deleteLocalGalleryItem(item.id);
+      } catch (err) {
+        console.warn('Failed to delete local gallery item:', err);
+      }
+      setLocalGalleryItems((prev) => prev.filter((x) => x.id !== item.id));
     }
+
+    if (isTeacher && galleryItems.some((g) => g.id === item.id)) {
+      try {
+        await deleteDoc(doc(db, 'gallery', item.id));
+        setGalleryItems((prev) => prev.filter((x) => x.id !== item.id));
+      } catch (err) {
+        console.warn('Failed to delete cloud gallery item:', err);
+      }
+    }
+
+    if (zoomItem?.id === item.id) setZoomItem(null);
   };
 
   const handleSelectImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -307,61 +339,76 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
       return;
     }
 
-    if (!user) {
-      await onSignIn();
-      return;
-    }
-    if (!user.emailVerified) {
-      setUploadError('Tài khoản Google chưa xác minh email nên chưa thể lưu bài lên hệ thống.');
-      return;
-    }
-
     setUploading(true);
     const subId = sanitizeId('sub');
-    const subPath = `submissions/${subId}`;
+    const galId = sanitizeId('gal');
+    const formattedClass = formatClassLabel(cleanClass);
 
     try {
       const introText =
         curatorIntro.trim() ||
-        `Sản phẩm bài học "${cleanLesson}" do em ${cleanStudent} (Lớp ${cleanClass}) thực hiện.`;
+        `Sản phẩm bài học "${cleanLesson}" do em ${cleanStudent} (${formattedClass}) thực hiện.`;
 
-      // Step 1: Create submission record with explicit consent
-      await setDoc(doc(db, 'submissions', subId), {
-        ownerId: user.uid,
-        studentName: cleanStudent.slice(0, 80),
-        className: cleanClass.slice(0, 30),
-        gradeLevel,
+      const newLocalItem: LocalGalleryItem = {
+        id: galId,
+        submissionId: subId,
         artworkTitle: cleanLesson.slice(0, 120),
         topic: cleanTopic.slice(0, 120),
-        studentNote: 'Tải lên từ Không gian Nghệ thuật',
-        hasImageConsent: true,
-        thumbnailDataUrl: preparedUpload.thumbnailDataUrl,
-        aiGeneralComment: introText.slice(0, 1500),
-        aiStrengths: [],
-        aiImprovements: [],
-        aiSuggestionComposition: '',
-        aiSuggestionColor: '',
-        aiSuggestionDetail: '',
-        aiEncouragement: '',
-        scoreContentIdeas: 0,
-        scoreComposition: 0,
-        scoreLinesShapes: 0,
-        scoreColor: 0,
-        scoreCreativityCompletion: 0,
-        scoreTotal: 0,
-        teacherComment: '',
-        teacherName: '',
-        status: 'ai_reviewed',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+        gradeLevel,
+        classLabel: formattedClass.slice(0, 40),
+        displayAuthor: `${cleanStudent} · ${formattedClass}`.slice(0, 60),
+        curatorIntro: introText.slice(0, 500),
+        thumbnailDataUrl: preparedUpload.previewDataUrl,
+        totalScore: 0,
+        createdAtMs: Date.now(),
+        isLocalUpload: true,
+      };
 
-      // Step 2: If Teacher is uploading, publish straight into /gallery
-      if (isTeacher) {
-        const galId = sanitizeId('gal');
-        const galPath = `gallery/${galId}`;
-        const formattedClass = formatClassLabel(cleanClass);
+      // Always save directly to local browser gallery (works without Google login)
+      await saveLocalGalleryItem(newLocalItem, preparedUpload.thumbnailDataUrl);
+      setLocalGalleryItems((prev) => [newLocalItem, ...prev.filter((item) => item.id !== galId)]);
+
+      // Ensure the newly uploaded artwork is immediately visible under active filters
+      if (selectedGrade !== 'Tất cả' && selectedGrade !== gradeLevel) {
+        setSelectedGrade('Tất cả');
+      }
+      if (selectedTopic !== 'Tất cả' && selectedTopic !== cleanTopic) {
+        setSelectedTopic('Tất cả');
+      }
+
+      // Optional best-effort cloud sync when already signed in as verified Teacher
+      if (isTeacher && user && user.emailVerified) {
         try {
+          await setDoc(doc(db, 'submissions', subId), {
+            ownerId: user.uid,
+            studentName: cleanStudent.slice(0, 80),
+            className: cleanClass.slice(0, 30),
+            gradeLevel,
+            artworkTitle: cleanLesson.slice(0, 120),
+            topic: cleanTopic.slice(0, 120),
+            studentNote: 'Tải lên từ Không gian Nghệ thuật',
+            hasImageConsent: true,
+            thumbnailDataUrl: preparedUpload.thumbnailDataUrl,
+            aiGeneralComment: introText.slice(0, 1500),
+            aiStrengths: [],
+            aiImprovements: [],
+            aiSuggestionComposition: '',
+            aiSuggestionColor: '',
+            aiSuggestionDetail: '',
+            aiEncouragement: '',
+            scoreContentIdeas: 0,
+            scoreComposition: 0,
+            scoreLinesShapes: 0,
+            scoreColor: 0,
+            scoreCreativityCompletion: 0,
+            scoreTotal: 0,
+            teacherComment: '',
+            teacherName: '',
+            status: 'ai_reviewed',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+
           await setDoc(doc(db, 'gallery', galId), {
             submissionId: subId,
             artworkTitle: cleanLesson.slice(0, 120),
@@ -371,30 +418,29 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
             displayAuthor: `${cleanStudent} · ${formattedClass}`.slice(0, 60),
             curatorIntro: introText.slice(0, 500),
             thumbnailDataUrl: preparedUpload.thumbnailDataUrl,
-            totalScore: 10,
+            totalScore: 0,
             publishedByUid: user.uid,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-        } catch (galErr) {
-          handleFirestoreError(galErr, OperationType.CREATE, galPath);
-        }
 
-        await loadGallery();
-        setUploadSuccess(
-          `Đã tải và trưng bày bài "${cleanLesson}" của em ${cleanStudent} (${formattedClass}) lên Không gian Nghệ thuật!`
-        );
-      } else {
-        await loadPendingSubmissions();
-        setUploadSuccess(
-          `Đã gửi bài "${cleanLesson}" của em ${cleanStudent} (${formatClassLabel(cleanClass)})! Giáo viên sẽ duyệt và hiển thị lên Không gian Nghệ thuật.`
-        );
+          await loadGallery();
+        } catch (cloudErr) {
+          console.warn('Cloud sync skipped (artwork saved locally):', cloudErr);
+        }
       }
 
+      setUploadSuccess(
+        `Đã tải và trưng bày bài "${cleanLesson}" của em ${cleanStudent} (${formattedClass}) lên Không gian Nghệ thuật!`
+      );
       resetUploadForm();
       setUploadModalOpen(false);
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, subPath);
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể lưu ảnh bài vẽ. Vui lòng thử lại với ảnh dung lượng nhỏ hơn.'
+      );
     } finally {
       setUploading(false);
     }
@@ -433,10 +479,31 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
     }
   };
 
+  const allUploadedItems: ExhibitionCardItem[] = useMemo(() => {
+    const seenIds = new Set<string>();
+    const seenSubmissionIds = new Set<string>();
+    const merged: ExhibitionCardItem[] = [];
+
+    for (const item of localGalleryItems) {
+      seenIds.add(item.id);
+      if (item.submissionId) seenSubmissionIds.add(item.submissionId);
+      merged.push(item);
+    }
+
+    for (const item of galleryItems) {
+      if (seenIds.has(item.id)) continue;
+      if (item.submissionId && seenSubmissionIds.has(item.submissionId)) continue;
+      seenIds.add(item.id);
+      merged.push(item);
+    }
+
+    return merged;
+  }, [localGalleryItems, galleryItems]);
+
   const combinedItems: ExhibitionCardItem[] = useMemo(() => {
-    if (galleryItems.length > 0) return galleryItems;
+    if (allUploadedItems.length > 0) return allUploadedItems;
     return CLUB_SAMPLE_WORKS;
-  }, [galleryItems]);
+  }, [allUploadedItems]);
 
   const availableTopics = useMemo(() => {
     const set = new Set<string>(combinedItems.map((i) => i.topic));
@@ -468,7 +535,7 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
             <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-white border border-violet-200 text-xs text-slate-600 max-w-sm">
               <LockKeyhole className="w-4 h-4 text-violet-700 shrink-0 mt-0.5" />
               <span>
-                Chỉ trưng bày tác phẩm có sự đồng ý và được Giáo viên phê duyệt; bảo mật thông tin nhạy cảm.
+                Tải ảnh bài vẽ trực tiếp lên Không gian Nghệ thuật không cần đăng nhập Google; chỉ đăng khi có sự đồng ý.
               </span>
             </div>
 
@@ -634,43 +701,29 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
 
             <div className="bg-white border border-violet-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <GraduationCap className="w-5 h-5 text-violet-700 shrink-0 mt-0.5" />
+                <Upload className="w-5 h-5 text-violet-700 shrink-0 mt-0.5" />
                 <div className="text-xs sm:text-sm text-slate-700 space-y-1">
                   <p className="font-bold text-slate-900">
-                    Giáo viên xem và duyệt toàn bộ bài học sinh đã nộp ở đâu?
+                    Tải bài vẽ trưng bày ngay — không cần đăng nhập Google
                   </p>
-                  {user ? (
-                    <p>
-                      Bạn đang đăng nhập bằng email <strong>{user.email}</strong> (quyền Học sinh). Để xem tất cả bài học sinh vừa nộp và bấm <strong>Duyệt trưng bày</strong>, Giáo viên vui lòng chuyển sang tài khoản Google Giáo viên (<strong>{BOOTSTRAPPED_TEACHER_EMAIL}</strong>) tại đây hoặc vào <strong>Khu vực 4 → Chế độ Giáo viên</strong>.
-                    </p>
-                  ) : (
-                    <p>
-                      Để xem toàn bộ bài học sinh đã tải lên và duyệt hiển thị lên triển lãm, Giáo viên vui lòng đăng nhập tài khoản Google Giáo viên (<strong>{BOOTSTRAPPED_TEACHER_EMAIL}</strong>) ngay tại đây hoặc mở <strong>Khu vực 4 → Chế độ Giáo viên</strong>.
-                    </p>
-                  )}
+                  <p>
+                    Thầy cô và học sinh có thể bấm nút <strong>Tải bài lên</strong> để đăng ảnh tác phẩm hiển thị trực tiếp tại Không gian Nghệ thuật này. Đăng nhập tài khoản Giáo viên ({BOOTSTRAPPED_TEACHER_EMAIL}) là tùy chọn nếu muốn đồng bộ hoặc duyệt bài nộp từ <strong>Khu vực 4</strong>.
+                  </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                {user ? (
-                  <button
-                    type="button"
-                    onClick={onSwitchAccount}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Đổi sang tài khoản Giáo viên</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onSignIn}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Đăng nhập Giáo viên xem bài nộp</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadError(null);
+                    setUploadModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Tải ảnh lên ngay</span>
+                </button>
                 <button
                   type="button"
                   onClick={onOpenTeacherMode}
@@ -725,9 +778,9 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
           </div>
         </div>
 
-        {galleryItems.length === 0 && (
+        {allUploadedItems.length === 0 && (
           <p className="text-xs sm:text-sm text-violet-900 mb-5 font-medium">
-            Chưa có bài vẽ học sinh nào được thầy cô đăng công khai — dưới đây là các tranh minh họa mẫu của Câu lạc bộ Mĩ thuật để em tham khảo.
+            Chưa có bài vẽ học sinh nào được tải lên — hãy nhấn nút <strong>Tải bài lên</strong> để trưng bày tranh ngay, hoặc tham khảo các tranh mẫu của Câu lạc bộ Mĩ thuật bên dưới.
           </p>
         )}
 
@@ -785,10 +838,10 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
                         {item.totalScore} / 10 điểm
                       </span>
                     )}
-                    {isTeacher && !item.isDemoSample && (
+                    {!item.isDemoSample && (item.isLocalUpload || isTeacher) && (
                       <button
                         type="button"
-                        onClick={() => handleRemoveFromGallery(item.id)}
+                        onClick={() => handleRemoveFromGallery(item)}
                         title="Gỡ khỏi trưng bày"
                         className="text-rose-600 hover:text-rose-800 cursor-pointer"
                       >
@@ -813,7 +866,7 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
                   Tải bài lên Không gian Nghệ thuật
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Điền thông tin tên học sinh, lớp và tên bài học trước khi gửi tranh.
+                  Điền thông tin tên học sinh, lớp, tên bài học và chọn ảnh để trưng bày ngay (không cần đăng nhập Google).
                 </p>
               </div>
               <button
@@ -1014,17 +1067,11 @@ export const Zone5Gallery: React.FC<Zone5GalleryProps> = ({
                 >
                   {uploading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : !user ? (
-                    <LogIn className="w-4 h-4" />
                   ) : (
                     <Upload className="w-4 h-4" />
                   )}
                   <span>
-                    {!user
-                      ? 'Đăng nhập Google để tải bài'
-                      : isTeacher
-                      ? 'Đăng lên Không gian Nghệ thuật'
-                      : 'Gửi bài để Giáo viên duyệt trưng bày'}
+                    {uploading ? 'Đang tải bài lên...' : 'Đăng lên Không gian Nghệ thuật'}
                   </span>
                 </button>
               </div>
